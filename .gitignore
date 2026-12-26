@@ -1,0 +1,19 @@
+# Rust build output & compiled binaries
+/target/
+/*.exe
+/*.pdb
+
+# Local runtime state, logs, PIDs
+/data/
+*.log
+*.pid
+
+# User-managed local scripts (stored locally, never pushed to git)
+/scripts/
+node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

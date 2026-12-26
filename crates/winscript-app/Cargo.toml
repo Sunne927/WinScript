@@ -1,0 +1,29 @@
+[package]
+name = "winscript-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "win-script-hub"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+iced = { version = "0.14.0", default-features = false, features = [
+    "wgpu",
+    "tiny-skia",
+    "crisp",
+    "smol",
+    "svg",
+    "image",
+    "advanced-shaping",
+] }
+image.workspace = true
+rfd.workspace = true
+tray-icon.workspace = true
+windows-sys.workspace = true
+winscript-core = { path = "../winscript-core" }
+
+[build-dependencies]
+winresource.workspace = true

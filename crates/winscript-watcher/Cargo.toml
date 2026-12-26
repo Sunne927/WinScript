@@ -1,0 +1,15 @@
+[package]
+name = "winscript-watcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "blue-folder-watcher"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+notify.workspace = true
+windows-sys.workspace = true
+winscript-core = { path = "../winscript-core" }
