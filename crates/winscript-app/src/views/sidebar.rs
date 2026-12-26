@@ -7,75 +7,37 @@ use iced::widget::{button, column, container, image, mouse_area, row, space, tex
 use iced::{border, padding, Center, Element, Fill};
 use std::sync::OnceLock;
 
-const WIDTH: u32 = 212;
+const WIDTH: u32 = 206;
 
 pub fn view(app: &App, p: Palette) -> Element<'_, Message> {
-    let (mut daemons, mut scheduled, mut manual) = (0, 0, 0);
-    for script in &app.scripts {
-        match script.record.kind.as_str() {
-            "daemon" => daemons += 1,
-            "scheduled_task" => scheduled += 1,
-            "manual" => manual += 1,
-            _ => {}
-        }
-    }
-
+    let total_scripts = app.scripts.len();
     let nav = |page, glyph, count| nav_item(p, app.page, page, glyph, count);
+
     let groups = column![
         column![
-            heading(p, Page::Daemons),
-            nav(Page::Daemons, IconName::Daemon, Some(daemons)),
-            nav(Page::Scheduled, IconName::Clock, Some(scheduled)),
-        ]
-        .spacing(3),
-        column![
-            heading(p, Page::Manual),
-            nav(Page::Manual, IconName::Terminal, Some(manual)),
+            heading(p, "管理"),
+            nav(Page::Scripts, IconName::Terminal, Some(total_scripts)),
             nav(Page::Logs, IconName::FileText, None),
         ]
         .spacing(3),
         column![
-            heading(p, Page::AllTasks),
+            heading(p, "系统"),
             nav(Page::AllTasks, IconName::Calendar, None),
             nav(Page::Startup, IconName::Power, None),
         ]
         .spacing(3),
     ]
-    .spacing(18);
-
-    let tray_on = app.settings.close_to_tray;
-    let tray_card = container(
-        row![
-            text("软件托盘驻留")
-                .font(theme::ui_font_medium())
-                .size(13)
-                .color(p.text)
-                .width(Fill),
-            theme::magpie_switch(p, tray_on, Message::ToggleCloseToTray(!tray_on)),
-        ]
-        .align_y(Center)
-        .spacing(8),
-    )
-    .width(Fill)
-    .padding([10, 12])
-    .style(theme::card(p));
+    .spacing(20);
 
     let footer = column![
-        tray_card,
         theme::hairline(p),
         nav(Page::Settings, IconName::Settings, None),
-        container(
-            text(format!("管理端 {:.1} MB", app.memory_mb))
-                .size(11)
-                .color(p.text_muted)
-        )
-        .padding(padding::left(12)),
     ]
     .spacing(8);
 
     let body = column![groups, space().height(Fill), footer]
         .height(Fill)
-        .padding(padding::horizontal(12).top(8).bottom(16));
+        .padding(padding::horizontal(12).top(8).bottom(14));
 
     container(column![brand(p), body])
         .width(WIDTH)
@@ -102,9 +64,9 @@ fn brand<'a>(p: Palette) -> Element<'a, Message> {
     ]
     .align_y(Center)
     .spacing(10)
-    .padding(padding::left(22))
+    .padding(padding::left(20))
     .width(Fill)
-    .height(56);
+    .height(52);
 
     mouse_area(header)
         .on_press(Message::WindowDrag)
@@ -112,11 +74,11 @@ fn brand<'a>(p: Palette) -> Element<'a, Message> {
         .into()
 }
 
-fn heading<'a>(p: Palette, first: Page) -> Element<'a, Message> {
+fn heading<'a>(p: Palette, title: &'static str) -> Element<'a, Message> {
     container(
-        text(first.breadcrumb().0)
+        text(title)
             .font(theme::ui_font_medium())
-            .size(12)
+            .size(11)
             .color(p.text_muted),
     )
     .padding([3, 12])
@@ -137,11 +99,11 @@ fn nav_item<'a>(
         (p.text_sec, theme::ui_font())
     };
     let mut content = row![
-        icon(glyph, 17.0, fg),
+        icon(glyph, 16.0, fg),
         text(page.breadcrumb().1).font(font).size(14),
     ]
     .width(Fill)
-    .height(36)
+    .height(35)
     .spacing(10)
     .align_y(Center);
 

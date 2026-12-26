@@ -1,12 +1,13 @@
 use crate::icons::{icon, IconName};
 use crate::message::Message;
+use crate::smooth_scroll::smooth_scroll;
 use crate::state::{App, DrawerState, DrawerTab};
 use crate::theme::{
     self, magpie_switch, mono_font, status_pill, ui_font_medium, ui_font_semibold, Palette,
 };
 use iced::widget::{
-    button, column, container, float, mouse_area, opaque, row, scrollable, space, stack, text,
-    text_input, Text, TextInput,
+    button, column, container, float, mouse_area, opaque, pick_list, row, scrollable, space, stack,
+    text, text_input, Text, TextInput,
 };
 use iced::{Center, Element, Fill, Vector};
 use std::borrow::Cow;
@@ -69,6 +70,7 @@ pub fn drawer<'a>(app: &'a App, p: Palette) -> Option<Element<'a, Message>> {
     }
     let script = app.selected_script()?;
     let r = &script.record;
+    let watcher = r.id == "desktop-blue-watcher";
     let header = row![
         text(r.name.as_str())
             .size(20)
@@ -90,7 +92,10 @@ pub fn drawer<'a>(app: &'a App, p: Palette) -> Option<Element<'a, Message>> {
         (DrawerTab::Output, "运行输出"),
         (DrawerTab::LogFile, "日志文件"),
         (DrawerTab::Source, "源码预览"),
-    ] {
+    ]
+    .into_iter()
+    .chain(watcher.then_some((DrawerTab::Config, "监听配置")))
+    {
         tabs = tabs.push(
             button(
                 text(label)
@@ -109,15 +114,18 @@ pub fn drawer<'a>(app: &'a App, p: Palette) -> Option<Element<'a, Message>> {
         DrawerTab::Output => output_tab(p, script.last_run.as_ref()),
         DrawerTab::LogFile => log_tab(p, drawer),
         DrawerTab::Source => source_tab(p, drawer, r),
+        DrawerTab::Config => config_tab(app, p),
     };
+    let summary = smooth_scroll(scrollable(summary).style(theme::scrollable_style(p)));
     let panel = container(
         column![
-            container(scrollable(summary).style(theme::scrollable_style(p))).max_height(125),
-            drawer_actions(p, script),
-            theme::hairline(p),
-            tabs,
-            content,
+            container(summary).max_height(125),
+            drawer_actions(p, script, watcher)
         ]
+        .extend(autostart_bar(p, script))
+        .push(theme::hairline(p))
+        .push(tabs)
+        .push(content)
         .spacing(15)
         .height(Fill),
     )
@@ -138,7 +146,7 @@ pub fn drawer<'a>(app: &'a App, p: Palette) -> Option<Element<'a, Message>> {
     )
 }
 
-fn drawer_actions<'a>(p: Palette, script: &EnrichedScript) -> Element<'a, Message> {
+fn drawer_actions<'a>(p: Palette, script: &EnrichedScript, watcher: bool) -> Element<'a, Message> {
     let r = &script.record;
     let (label, message) = if r.kind == "daemon" {
         (
@@ -153,17 +161,27 @@ fn drawer_actions<'a>(p: Palette, script: &EnrichedScript) -> Element<'a, Messag
     } else {
         &r.script_path
     };
-    let mut bar = row![
-        button(text(label).size(13).font(ui_font_medium()))
-            .padding([7, 14])
-            .style(theme::btn_primary(p))
-            .on_press(message),
-        action(p, "编辑", Message::OpenEditScriptModal(r.id.clone())),
-        action(p, "所在目录", Message::OpenInExplorer(location.clone())),
-        external_editor(p, r)
-    ]
+    let mut bar = row![button(text(label).size(13).font(ui_font_medium()))
+        .padding([7, 14])
+        .style(theme::btn_primary(p))
+        .on_press(message)]
     .align_y(Center)
     .spacing(6);
+    if watcher {
+        bar = bar.push(action(p, "立即补蓝", Message::SweepBlueNow));
+    }
+    bar = bar
+        .push(action(
+            p,
+            "编辑",
+            Message::OpenEditScriptModal(r.id.clone()),
+        ))
+        .push(action(
+            p,
+            "所在目录",
+            Message::OpenInExplorer(location.clone()),
+        ))
+        .push(external_editor(p, r));
     if !r.builtin {
         bar = bar.push(
             button(text("删除").size(13).color(p.err))
@@ -173,6 +191,60 @@ fn drawer_actions<'a>(p: Palette, script: &EnrichedScript) -> Element<'a, Messag
         );
     }
     bar.wrap().into()
+}
+
+fn autostart_bar<'a>(p: Palette, script: &EnrichedScript) -> Option<Element<'a, Message>> {
+    let r = &script.record;
+    let (label, enabled, toggle) = match r.kind.as_str() {
+        "scheduled_task" => {
+            let (name, path, enabled) = match &script.task_info {
+                Some(task) => (&task.task_name, &task.task_path, task.state != "Disabled"),
+                None => (&r.task_name, &r.task_path, false),
+            };
+            (
+                "计划任务启用",
+                enabled,
+                Message::ToggleScheduledTask {
+                    task_name: name.clone(),
+                    task_path: path.clone(),
+                    enable: !enabled,
+                },
+            )
+        }
+        "daemon" | "manual" => {
+            let label = if r.kind == "daemon" {
+                "开机自启"
+            } else if !r.script_path.trim().is_empty() {
+                "开机自动运行"
+            } else {
+                return None;
+            };
+            let enabled = script.autostart_enabled;
+            (
+                label,
+                enabled,
+                Message::ToggleDaemonAutostart(r.id.clone(), !enabled),
+            )
+        }
+        _ => return None,
+    };
+    let mut bar = row![
+        text(label).size(13).color(p.text_sec),
+        magpie_switch(p, enabled, toggle),
+        space().width(Fill)
+    ]
+    .align_y(Center)
+    .spacing(10);
+    if r.kind == "daemon" && script.running {
+        let metric = |value| text(value).font(mono_font()).size(12).color(p.text_sec);
+        if let Some(pid) = script.pid {
+            bar = bar.push(metric(format!("PID {pid}")));
+        }
+        if let Some(mb) = script.memory_mb {
+            bar = bar.push(metric(format!("{mb:.1} MB")));
+        }
+    }
+    Some(bar.into())
 }
 
 fn viewer<'a>(p: Palette, body: Text<'a>, tail: bool) -> Element<'a, Message> {
@@ -186,7 +258,8 @@ fn viewer<'a>(p: Palette, body: Text<'a>, tail: bool) -> Element<'a, Message> {
         .height(Fill)
         .spacing(8)
         .style(theme::scrollable_style(p));
-    container(if tail { scroll.anchor_bottom() } else { scroll })
+    let scroll = if tail { scroll.anchor_bottom() } else { scroll };
+    container(smooth_scroll(scroll))
         .height(Fill)
         .width(Fill)
         .padding(14)
@@ -285,6 +358,76 @@ fn source_tab<'a>(p: Palette, drawer: &'a DrawerState, r: &ScriptRecord) -> Elem
         .spacing(10)
         .height(Fill)
         .into()
+}
+
+fn config_tab(app: &App, p: Palette) -> Element<'_, Message> {
+    let cfg = &app.watcher_config;
+    let selected = app
+        .fp_choices
+        .iter()
+        .find(|choice| choice.mode == cfg.icon_mode && choice.value == cfg.icon_value);
+    let picker = pick_list(
+        app.fp_choices.as_slice(),
+        selected,
+        Message::SelectFolderPainterChoice,
+    )
+    .placeholder("选择图标样式")
+    .font(theme::ui_font())
+    .text_size(13)
+    .width(240)
+    .padding([7, 10])
+    .style(theme::pick_list_style(p))
+    .menu_style(theme::menu_style(p));
+    let label = |name: &'static str| text(name).font(ui_font_medium()).size(13).width(Fill);
+    let mut settings = column![
+        row![label("目标图标样式"), picker].align_y(Center),
+        theme::hairline(p),
+        row![
+            label("递归监听子文件夹"),
+            magpie_switch(
+                p,
+                cfg.include_subdirectories,
+                Message::ToggleWatchSubdirs(!cfg.include_subdirectories)
+            )
+        ]
+        .align_y(Center),
+        theme::hairline(p),
+        row![
+            label("监听目录"),
+            action(p, "+ 添加目录", Message::PickWatchDir)
+        ]
+        .align_y(Center),
+    ]
+    .spacing(12);
+    if cfg.watch_dirs.is_empty() {
+        settings = settings.push(text("尚未添加监听目录").size(13).color(p.text_muted));
+    }
+    for (idx, dir) in cfg.watch_dirs.iter().enumerate() {
+        settings = settings.push(
+            row![
+                text(dir.as_str())
+                    .font(mono_font())
+                    .size(12)
+                    .color(p.text_sec)
+                    .wrapping(text::Wrapping::WordOrGlyph)
+                    .width(Fill),
+                close_button(p, Message::RemoveWatchDir(idx))
+            ]
+            .spacing(8)
+            .align_y(Center),
+        );
+    }
+    let card = container(settings)
+        .padding(14)
+        .width(Fill)
+        .style(theme::card(p));
+    smooth_scroll(
+        scrollable(card)
+            .spacing(8)
+            .height(Fill)
+            .style(theme::scrollable_style(p)),
+    )
+    .into()
 }
 
 fn dialog<'a>(
@@ -469,10 +612,12 @@ pub fn modal<'a>(app: &'a App, p: Palette) -> Option<Element<'a, Message>> {
     let panel = container(
         column![
             header,
-            scrollable(fields)
-                .spacing(10)
-                .height(Fill)
-                .style(theme::scrollable_style(p)),
+            smooth_scroll(
+                scrollable(fields)
+                    .spacing(10)
+                    .height(Fill)
+                    .style(theme::scrollable_style(p))
+            ),
             theme::hairline(p),
             footer
         ]

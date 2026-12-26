@@ -1,4 +1,4 @@
-use crate::state::{DrawerTab, Page};
+use crate::state::{DrawerTab, Page, ScriptFilter};
 use crate::tray::TrayCommand;
 use iced::window;
 use std::time::Instant;
@@ -26,6 +26,7 @@ pub enum Message {
 
     // Navigation & filters
     Navigate(Page),
+    SelectFilter(ScriptFilter),
     SearchChanged(String),
     ToggleTheme,
 

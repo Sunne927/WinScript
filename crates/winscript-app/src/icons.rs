@@ -20,7 +20,6 @@ pub enum IconName {
     Sun,
     Moon,
     Play,
-    Folder,
     Trash,
     Copy,
     Close,
@@ -58,9 +57,6 @@ impl IconName {
             }
             Self::Moon => "M20.99 12.9A9 9 0 1 1 11.1 3a7 7 0 0 0 9.89 9.9Z",
             Self::Play => "M6 4a1 1 0 0 1 1.51-.86l13 8a1 1 0 0 1 0 1.72l-13 8A1 1 0 0 1 6 20Z",
-            Self::Folder => {
-                "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"
-            }
             Self::Trash => "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7",
             Self::Copy => {
                 "M8 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2ZM15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"

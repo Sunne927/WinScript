@@ -15,9 +15,7 @@ use winscript_core::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
-    Daemons,
-    Scheduled,
-    Manual,
+    Scripts,
     Logs,
     AllTasks,
     Startup,
@@ -27,12 +25,10 @@ pub enum Page {
 impl Page {
     pub fn breadcrumb(self) -> (&'static str, &'static str) {
         match self {
-            Page::Daemons => ("后台", "后台挂载"),
-            Page::Scheduled => ("后台", "定时任务"),
-            Page::Manual => ("工具", "手动脚本"),
-            Page::Logs => ("工具", "执行日志"),
-            Page::AllTasks => ("系统", "计划任务总览"),
-            Page::Startup => ("系统", "开机自启项"),
+            Page::Scripts => ("管理", "全部脚本"),
+            Page::Logs => ("管理", "执行日志"),
+            Page::AllTasks => ("系统", "计划任务"),
+            Page::Startup => ("系统", "开机自启"),
             Page::Settings => ("系统", "设置"),
         }
     }
@@ -40,13 +36,29 @@ impl Page {
     pub fn supports_search(self) -> bool {
         matches!(
             self,
-            Page::Daemons
-                | Page::Scheduled
-                | Page::Manual
-                | Page::Logs
-                | Page::AllTasks
-                | Page::Startup
+            Page::Scripts | Page::Logs | Page::AllTasks | Page::Startup
         )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScriptFilter {
+    All,
+    Active,
+    Daemon,
+    Scheduled,
+    Manual,
+}
+
+impl ScriptFilter {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "全部",
+            Self::Active => "运行中",
+            Self::Daemon => "常驻守护",
+            Self::Scheduled => "定时任务",
+            Self::Manual => "手动脚本",
+        }
     }
 }
 
@@ -55,6 +67,7 @@ pub enum DrawerTab {
     Output,
     LogFile,
     Source,
+    Config,
 }
 
 #[derive(Debug, Clone)]
@@ -217,6 +230,7 @@ pub struct App {
     pub _tray: Option<TrayIcon>,
 
     pub page: Page,
+    pub script_filter: ScriptFilter,
     pub theme_mode: AppThemeMode,
     pub settings: AppSettings,
     pub scripts_dir_draft: String,
@@ -330,7 +344,8 @@ impl App {
             window_id,
             is_maximized: false,
             _tray: tray,
-            page: Page::Daemons,
+            page: Page::Scripts,
+            script_filter: ScriptFilter::All,
             theme_mode,
             settings,
             scripts_dir_draft,
@@ -445,7 +460,7 @@ impl App {
                     Message::DrawerSourceLoaded,
                 )
             }
-            DrawerTab::Output => Task::none(),
+            DrawerTab::Output | DrawerTab::Config => Task::none(),
         }
     }
 
@@ -597,6 +612,10 @@ impl App {
                         Message::ScannedDirLoaded,
                     );
                 }
+                Task::none()
+            }
+            Message::SelectFilter(f) => {
+                self.script_filter = f;
                 Task::none()
             }
             Message::SearchChanged(q) => {
@@ -823,7 +842,7 @@ impl App {
             Message::SelectDrawerTab(tab) => {
                 if let Some(d) = &mut self.drawer {
                     d.tab = tab;
-                    d.loading = tab != DrawerTab::Output;
+                    d.loading = matches!(tab, DrawerTab::LogFile | DrawerTab::Source);
                 }
                 self.reload_drawer_content_task()
             }
@@ -884,9 +903,9 @@ impl App {
             // Modal form
             Message::OpenAddScriptModal => {
                 let mut form = ScriptForm::blank();
-                form.kind = match self.page {
-                    Page::Daemons => "daemon".into(),
-                    Page::Scheduled => "scheduled_task".into(),
+                form.kind = match self.script_filter {
+                    ScriptFilter::Daemon => "daemon".into(),
+                    ScriptFilter::Scheduled => "scheduled_task".into(),
                     _ => "manual".into(),
                 };
                 self.modal_form = Some(form);
