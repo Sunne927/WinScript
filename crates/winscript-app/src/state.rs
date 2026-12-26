@@ -168,7 +168,6 @@ pub struct AnimState {
     pub drawer_target: f32,
     pub modal_t: f32,
     pub modal_target: f32,
-    pub page_t: f32,
     pub last_tick: Instant,
 }
 
@@ -179,15 +178,13 @@ impl AnimState {
             drawer_target: 0.0,
             modal_t: 0.0,
             modal_target: 0.0,
-            page_t: 1.0,
             last_tick: Instant::now(),
         }
     }
 
     pub fn is_animating(&self) -> bool {
-        (self.drawer_t - self.drawer_target).abs() > 0.01
-            || (self.modal_t - self.modal_target).abs() > 0.01
-            || (1.0 - self.page_t).abs() > 0.015
+        (self.drawer_t - self.drawer_target).abs() > 0.02
+            || (self.modal_t - self.modal_target).abs() > 0.02
     }
 
     pub fn step(&mut self, now: Instant) {
@@ -197,24 +194,18 @@ impl AnimState {
             .clamp(0.001, 0.05);
         self.last_tick = now;
 
-        // Snappy exponential ease-out (~120-160ms settle).
-        let k_drawer = 1.0 - (-22.0 * dt).exp();
-        let k_modal = 1.0 - (-26.0 * dt).exp();
-        let k_page = 1.0 - (-30.0 * dt).exp();
+        // Snappy ~100ms settle so software tiny-skia stays crisp and low-CPU.
+        let k_drawer = 1.0 - (-28.0 * dt).exp();
+        let k_modal = 1.0 - (-32.0 * dt).exp();
 
         self.drawer_t += (self.drawer_target - self.drawer_t) * k_drawer;
-        if (self.drawer_t - self.drawer_target).abs() <= 0.01 {
+        if (self.drawer_t - self.drawer_target).abs() <= 0.02 {
             self.drawer_t = self.drawer_target;
         }
 
         self.modal_t += (self.modal_target - self.modal_t) * k_modal;
-        if (self.modal_t - self.modal_target).abs() <= 0.01 {
+        if (self.modal_t - self.modal_target).abs() <= 0.02 {
             self.modal_t = self.modal_target;
-        }
-
-        self.page_t += (1.0 - self.page_t) * k_page;
-        if (1.0 - self.page_t).abs() <= 0.015 {
-            self.page_t = 1.0;
         }
     }
 }
@@ -479,7 +470,14 @@ impl App {
         match message {
             Message::WindowOpened(id) => {
                 self.window_id = Some(id);
-                window::gain_focus(id)
+                Task::batch([
+                    window::gain_focus(id),
+                    window::raw_id::<Message>(id).map(Message::WindowRawId),
+                ])
+            }
+            Message::WindowRawId(hwnd) => {
+                tray::apply_win11_rounded_corners(hwnd, self.theme_mode == AppThemeMode::Dark);
+                Task::none()
             }
             Message::WindowCloseRequested(id) => {
                 if self.settings.close_to_tray {
@@ -608,8 +606,6 @@ impl App {
                 if self.page != p {
                     self.page = p;
                     self.search_query.clear();
-                    self.anim.page_t = 0.0;
-                    self.anim.last_tick = Instant::now();
                 }
                 if p == Page::Settings {
                     let engine = Arc::clone(&self.engine);
@@ -634,7 +630,11 @@ impl App {
                     AppThemeMode::Dark => "dark".into(),
                 };
                 self.engine.store.save_settings(&self.settings);
-                Task::none()
+                if let Some(id) = self.window_id {
+                    window::raw_id::<Message>(id).map(Message::WindowRawId)
+                } else {
+                    Task::none()
+                }
             }
 
             Message::RefreshAll => {

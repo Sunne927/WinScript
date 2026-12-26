@@ -11,6 +11,7 @@ use winscript_core::{
 pub enum Message {
     // Window & shell
     WindowOpened(window::Id),
+    WindowRawId(u64),
     WindowCloseRequested(window::Id),
     WindowDrag,
     WindowMinimize,

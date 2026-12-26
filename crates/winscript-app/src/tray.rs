@@ -179,3 +179,68 @@ pub fn subscription() -> iced::Subscription<TrayCommand> {
 fn tray_stream() -> impl Stream<Item = TrayCommand> {
     iced::stream::channel(32, run_tray_channel)
 }
+
+#[repr(C)]
+struct DwmMargins {
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
+}
+
+#[link(name = "dwmapi")]
+extern "system" {
+    fn DwmSetWindowAttribute(
+        hwnd: isize,
+        dw_attribute: u32,
+        pv_attribute: *const std::ffi::c_void,
+        cb_attribute: u32,
+    ) -> i32;
+    fn DwmExtendFrameIntoClientArea(hwnd: isize, p_mar_inset: *const DwmMargins) -> i32;
+}
+
+/// Applies native Windows 11 rounded corners (`DWMWCP_ROUND`), drop shadow, and
+/// theme-matched rounded border color to our frameless window via DWM.
+pub fn apply_win11_rounded_corners(raw_hwnd: u64, dark_mode: bool) {
+    if raw_hwnd == 0 {
+        return;
+    }
+    let hwnd = raw_hwnd as isize;
+    const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWA_BORDER_COLOR: u32 = 34;
+    const DWMWCP_ROUND: u32 = 2;
+
+    let corner_pref: u32 = DWMWCP_ROUND;
+    let dark_val: u32 = u32::from(dark_mode);
+    // Win32 COLORREF is 0x00BBGGRR: Light #D4D7DD -> 0x00DDD7D4, Dark #3F4552 -> 0x0052453F
+    let border_color: u32 = if dark_mode { 0x0052_453F } else { 0x00DD_D7D4 };
+    let shadow_margins = DwmMargins {
+        left: 0,
+        right: 0,
+        top: 1,
+        bottom: 0,
+    };
+
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            (&dark_val as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&corner_pref as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            (&border_color as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &shadow_margins);
+    }
+}

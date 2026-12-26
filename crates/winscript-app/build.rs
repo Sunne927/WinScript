@@ -6,10 +6,7 @@ fn main() {
             res.set_icon("../../assets/app.ico");
         }
         res.set("ProductName", "WinScript");
-        res.set(
-            "FileDescription",
-            "WinScript - Pure Rust Windows Script & Daemon Manager",
-        );
+        res.set("FileDescription", "WinScript");
         res.set("LegalCopyright", "MIT License");
         if let Err(err) = res.compile() {
             println!("cargo:warning=winresource compile failed: {err}");

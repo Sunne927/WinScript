@@ -1,6 +1,6 @@
 # WinScript
 
-**100% Pure Rust** Windows-native script, independent background daemon, and scheduled task manager — built with `iced 0.14` (`wgpu` DX12 GPU + `tiny-skia` fallback), native Win32 COM (`ITaskService`), and Win32 Registry APIs. Zero WebView2, zero JavaScript/HTML/CSS, zero Python, zero PowerShell glue.
+**100% Pure Rust** Windows-native script, independent background daemon, and scheduled task manager — built with `iced 0.14` (`tiny-skia` + native Windows 11 DWM rounded corners), native Win32 COM (`ITaskService`), and Win32 Registry APIs. Zero WebView2, zero JavaScript/HTML/CSS, zero Python, zero PowerShell glue.
 
 > **Core philosophy**: strict decoupling between the **manager UI** and **background scripts**. Closing `WinScript` exits the manager cleanly (0 MB RAM by default) without affecting any independent background daemon or Windows Scheduled Task.
 
