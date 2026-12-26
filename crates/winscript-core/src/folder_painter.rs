@@ -1,8 +1,47 @@
 use crate::models::{FolderPainterChoice, WatcherConfig};
 use crate::win_process::run_process_hidden;
+use std::collections::HashSet;
+use std::ffi::c_void;
 use std::fs;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::UI::Shell::SHChangeNotify;
+
+const SHCNE_ATTRIBUTES: i32 = 0x0000_0800;
+const SHCNE_UPDATEDIR: i32 = 0x0000_1000;
+const SHCNE_UPDATEITEM: i32 = 0x0000_2000;
+const SHCNF_PATHW: u32 = 0x0005;
+
+fn to_wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Sends targeted Shell notifications only for the modified folder(s) and their
+/// immediate parent directory, avoiding global `SHCNE_ASSOCCHANGED` desktop flashes.
+fn notify_folders_updated(paths: &[&Path]) {
+    let mut parents = HashSet::new();
+    for path in paths {
+        let wide = to_wide(&path.to_string_lossy());
+        let ptr = wide.as_ptr().cast::<c_void>();
+        unsafe {
+            SHChangeNotify(SHCNE_ATTRIBUTES, SHCNF_PATHW, ptr, std::ptr::null());
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, ptr, std::ptr::null());
+        }
+        if let Some(parent) = path.parent() {
+            parents.insert(parent.to_path_buf());
+        }
+    }
+    for parent in parents {
+        let wide = to_wide(&parent.to_string_lossy());
+        unsafe {
+            SHChangeNotify(
+                SHCNE_UPDATEDIR,
+                SHCNF_PATHW,
+                wide.as_ptr().cast::<c_void>(),
+                std::ptr::null(),
+            );
+        }
+    }
+}
 
 pub fn folderpainter_cli_path() -> PathBuf {
     let base = std::env::var("LOCALAPPDATA").unwrap_or_default();
@@ -83,9 +122,7 @@ pub fn paint_single_folder(path: &Path, cfg: &WatcherConfig) -> Result<(), Strin
         cli.parent().and_then(|d| d.to_str()),
     );
     if code == 0 {
-        unsafe {
-            SHChangeNotify(0x0800_0000, 0, std::ptr::null(), std::ptr::null());
-        }
+        notify_folders_updated(&[path]);
         Ok(())
     } else {
         Err(if stderr.is_empty() { stdout } else { stderr })
@@ -156,9 +193,8 @@ pub fn sweep_directories(cfg: &WatcherConfig) -> Result<String, String> {
     );
 
     if code == 0 {
-        unsafe {
-            SHChangeNotify(0x0800_0000, 0, std::ptr::null(), std::ptr::null());
-        }
+        let path_refs: Vec<&Path> = missing.iter().map(Path::new).collect();
+        notify_folders_updated(&path_refs);
         let names: Vec<String> = missing
             .iter()
             .map(|m| {
