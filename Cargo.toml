@@ -33,8 +33,11 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [profile.release]
-opt-level = "z"
-lto = true
+opt-level = 3
+lto = "thin"
 codegen-units = 1
 strip = true
 panic = "abort"
+
+[profile.release.package.winscript-watcher]
+opt-level = "z"

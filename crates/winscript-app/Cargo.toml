@@ -15,11 +15,11 @@ iced = { version = "0.14.0", default-features = false, features = [
     "tiny-skia",
     "crisp",
     "smol",
-    "svg",
-    "image",
-    "advanced-shaping",
+    "image-without-codecs",
+    "advanced",
 ] }
 image.workspace = true
+resvg = { version = "0.45", default-features = false }
 rfd.workspace = true
 tray-icon.workspace = true
 windows-sys.workspace = true

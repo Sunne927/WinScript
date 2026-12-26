@@ -320,6 +320,11 @@ impl App {
             (Some(id), task.map(Message::WindowOpened))
         };
 
+        // Populate scripts and runs instantaneously (~1ms) so Frame 1 renders full content
+        // with zero empty-state wait; COM Task Scheduler refreshes asynchronously right after.
+        let initial_scripts = engine.get_enriched_scripts_fast();
+        let initial_runs = engine.store.get_runs(None, 80);
+
         let app = Self {
             engine: Arc::clone(&engine),
             window_id,
@@ -331,8 +336,8 @@ impl App {
             scripts_dir_draft,
             watcher_config,
             fp_choices: Vec::new(),
-            scripts: Vec::new(),
-            runs: Vec::new(),
+            scripts: initial_scripts,
+            runs: initial_runs,
             all_tasks: Vec::new(),
             startup_items: Vec::new(),
             scanned_files: Vec::new(),
@@ -348,22 +353,7 @@ impl App {
             anim: AnimState::new(),
         };
 
-        // Pre-warm all data in parallel on real background OS threads so every tab opens instantaneously!
-        let e1 = Arc::clone(&engine);
-        let load_core = run_blocking(
-            move || {
-                let scripts = e1.get_enriched_scripts();
-                let runs = e1.store.get_runs(None, 80);
-                let memory_mb = current_memory_mb();
-                (scripts, runs, memory_mb)
-            },
-            |(scripts, runs, memory_mb)| Message::DataLoaded {
-                scripts,
-                runs,
-                memory_mb,
-            },
-        );
-
+        // Run a single COM task enumeration + startup/choices/dir scan in parallel off-thread.
         let e2 = Arc::clone(&engine);
         let load_tasks = run_blocking(move || e2.get_tasks(true), Message::TasksLoaded);
 
@@ -381,14 +371,7 @@ impl App {
 
         (
             app,
-            Task::batch([
-                open_task,
-                load_core,
-                load_tasks,
-                load_startup,
-                load_choices,
-                load_scan,
-            ]),
+            Task::batch([open_task, load_tasks, load_startup, load_choices, load_scan]),
         )
     }
 

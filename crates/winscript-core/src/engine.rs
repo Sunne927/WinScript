@@ -76,6 +76,18 @@ impl ScriptEngine {
     }
 
     pub fn get_enriched_scripts(&self) -> Vec<EnrichedScript> {
+        let tasks = self.get_tasks(false);
+        self.enrich_with_tasks(&tasks)
+    }
+
+    /// Fast non-blocking enrichment using only cached tasks (never blocks on COM).
+    /// Ideal for instantaneous Frame-1 UI rendering at startup.
+    pub fn get_enriched_scripts_fast(&self) -> Vec<EnrichedScript> {
+        let cached = self.tasks_cache.lock().unwrap().clone().unwrap_or_default();
+        self.enrich_with_tasks(&cached)
+    }
+
+    fn enrich_with_tasks(&self, tasks: &[ScheduledTaskItem]) -> Vec<EnrichedScript> {
         let scripts = self.store.load_scripts();
         let runs = self.store.get_runs(None, 60);
         let mut last_by_id: HashMap<String, RunRecord> = HashMap::new();
@@ -83,10 +95,9 @@ impl ScriptEngine {
             last_by_id.entry(r.script_id.clone()).or_insert(r);
         }
 
-        let tasks = self.get_tasks(false);
         let mut task_map: HashMap<String, ScheduledTaskItem> = HashMap::new();
         for t in tasks {
-            task_map.insert(t.key(), t);
+            task_map.insert(t.key(), t.clone());
         }
 
         let mut out = Vec::with_capacity(scripts.len());

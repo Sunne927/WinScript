@@ -2,8 +2,8 @@ use crate::icons::{icon, IconName};
 use crate::message::Message;
 use crate::state::App;
 use crate::theme::{self, AppThemeMode, Palette};
-use iced::widget::{button, container, mouse_area, row, space, stack, svg, text, text_input};
-use iced::{padding, Center, Color, ContentFit, Element, Fill};
+use iced::widget::{button, container, mouse_area, row, space, stack, text, text_input};
+use iced::{padding, Center, Element, Fill};
 
 const HEIGHT: u32 = 46;
 
@@ -93,19 +93,10 @@ fn tool<'a>(p: Palette, name: IconName, message: Message) -> Element<'a, Message
 
 fn window_control<'a>(p: Palette, name: IconName, message: Message) -> Element<'a, Message> {
     let is_close = name == IconName::Close;
-    // Match the SVG hover bounds to the button while keeping its glyph at 16px.
-    let glyph = svg(name.handle())
+    let glyph = container(icon(name, 14.0, p.text))
         .width(HEIGHT)
         .height(HEIGHT)
-        .content_fit(ContentFit::ScaleDown)
-        .style(move |_, status| {
-            let color = if is_close && matches!(status, svg::Status::Hovered) {
-                Color::WHITE
-            } else {
-                p.text
-            };
-            svg::Style { color: Some(color) }
-        });
+        .center(HEIGHT);
 
     button(glyph)
         .padding(0)

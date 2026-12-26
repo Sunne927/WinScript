@@ -1,5 +1,6 @@
 use crate::icons::{icon, IconName};
 use crate::message::Message;
+use crate::smooth_scroll::smooth_scroll;
 use crate::state::{App, Page};
 use crate::theme::{
     self, magpie_switch, mono_font, status_pill, ui_font_medium, ui_font_semibold, AppThemeMode,
@@ -53,10 +54,12 @@ pub fn view<'a>(app: &'a App, p: Palette) -> Element<'a, Message> {
         Page::Settings => settings(app, p),
     };
     let content = column![header, body].width(Fill).max_width(920).spacing(22);
-    scrollable(container(content).padding(26).center_x(Fill))
-        .height(Fill)
-        .style(theme::scrollable_style(p))
-        .into()
+    smooth_scroll(
+        scrollable(container(content).padding(26).center_x(Fill))
+            .height(Fill)
+            .style(theme::scrollable_style(p)),
+    )
+    .into()
 }
 
 fn matches_query(query: &str, fields: &[&str]) -> bool {

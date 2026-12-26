@@ -100,19 +100,27 @@ pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
     Some(SingleInstanceGuard { mutex: handle })
 }
 
+pub fn cached_icon_rgba() -> Option<&'static (Vec<u8>, u32, u32)> {
+    static ICON_RGBA: OnceLock<Option<(Vec<u8>, u32, u32)>> = OnceLock::new();
+    ICON_RGBA
+        .get_or_init(|| {
+            let img = image::load_from_memory(APP_ICON_PNG).ok()?.to_rgba8();
+            let (w, h) = img.dimensions();
+            Some((img.into_raw(), w, h))
+        })
+        .as_ref()
+}
+
 pub fn decode_window_icon() -> Option<iced::window::Icon> {
-    let img = image::load_from_memory(APP_ICON_PNG).ok()?.to_rgba8();
-    let (w, h) = img.dimensions();
-    iced::window::icon::from_rgba(img.into_raw(), w, h).ok()
+    let (raw, w, h) = cached_icon_rgba()?;
+    iced::window::icon::from_rgba(raw.clone(), *w, *h).ok()
 }
 
 fn load_tray_icon_rgba() -> Option<Icon> {
-    let img = image::load_from_memory(APP_ICON_PNG)
-        .ok()?
-        .resize_exact(64, 64, image::imageops::FilterType::Lanczos3)
-        .to_rgba8();
-    let (w, h) = img.dimensions();
-    Icon::from_rgba(img.into_raw(), w, h).ok()
+    let (raw, w, h) = cached_icon_rgba()?;
+    let img = image::RgbaImage::from_raw(*w, *h, raw.clone())?;
+    let resized = image::imageops::resize(&img, 32, 32, image::imageops::FilterType::Triangle);
+    Icon::from_rgba(resized.into_raw(), 32, 32).ok()
 }
 
 /// Create the minimalist 3-item system tray icon on the UI thread.

@@ -86,7 +86,13 @@ pub fn view(app: &App, p: Palette) -> Element<'_, Message> {
 
 fn brand<'a>(p: Palette) -> Element<'a, Message> {
     static LOGO: OnceLock<image::Handle> = OnceLock::new();
-    let logo = LOGO.get_or_init(|| image::Handle::from_bytes(tray::APP_ICON_PNG));
+    let logo = LOGO.get_or_init(|| {
+        if let Some((raw, w, h)) = tray::cached_icon_rgba() {
+            image::Handle::from_rgba(*w, *h, raw.clone())
+        } else {
+            image::Handle::from_rgba(1, 1, vec![0, 0, 0, 0])
+        }
+    });
     let header = row![
         image(logo.clone()).width(22).height(22),
         text("WinScript")
