@@ -150,7 +150,11 @@ fn drawer_actions<'a>(p: Palette, script: &EnrichedScript, watcher: bool) -> Ele
     let r = &script.record;
     let (label, message) = if r.kind == "daemon" {
         (
-            if script.running { "停止" } else { "启动" },
+            if script.running {
+                "关闭常驻"
+            } else {
+                "开启常驻"
+            },
             Message::ToggleDaemon(r.id.clone(), !script.running),
         )
     } else {
@@ -211,17 +215,18 @@ fn autostart_bar<'a>(p: Palette, script: &EnrichedScript) -> Option<Element<'a, 
                 },
             )
         }
-        "daemon" | "manual" => {
-            let label = if r.kind == "daemon" {
-                "开机自启"
-            } else if !r.script_path.trim().is_empty() {
-                "开机自动运行"
-            } else {
+        "daemon" => (
+            "后台常驻（含开机自启）",
+            script.running,
+            Message::ToggleDaemon(r.id.clone(), !script.running),
+        ),
+        "manual" => {
+            if r.script_path.trim().is_empty() {
                 return None;
-            };
+            }
             let enabled = script.autostart_enabled;
             (
-                label,
+                "开机自动运行",
                 enabled,
                 Message::ToggleDaemonAutostart(r.id.clone(), !enabled),
             )

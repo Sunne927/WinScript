@@ -25,11 +25,11 @@ pub enum Page {
 impl Page {
     pub fn breadcrumb(self) -> (&'static str, &'static str) {
         match self {
-            Page::Scripts => ("管理", "全部脚本"),
-            Page::Logs => ("管理", "执行日志"),
-            Page::AllTasks => ("系统", "计划任务"),
-            Page::Startup => ("系统", "开机自启"),
-            Page::Settings => ("系统", "设置"),
+            Page::Scripts => ("脚本管理", "全部脚本"),
+            Page::Logs => ("脚本管理", "执行日志"),
+            Page::AllTasks => ("系统查看", "Windows 计划任务"),
+            Page::Startup => ("系统查看", "Windows 启动项"),
+            Page::Settings => ("软件设置", "软件设置"),
         }
     }
 
@@ -689,18 +689,28 @@ impl App {
                 self.busy_script_id = Some(id);
                 let rec = script.record.clone();
                 let engine = Arc::clone(&self.engine);
-                Task::perform(
-                    async move {
+                run_blocking(
+                    move || {
                         let run = if enable {
                             engine.start_daemon(&rec)
                         } else {
                             engine.stop_daemon(&rec)
                         };
+                        let auto_res = if run.ok || !enable {
+                            engine.toggle_daemon_autostart(&rec, enable)
+                        } else {
+                            Ok(String::new())
+                        };
                         let toast = if run.ok {
-                            if enable {
-                                format!("已启动：{}", rec.name)
-                            } else {
-                                format!("已停止：{}", rec.name)
+                            match (enable, auto_res) {
+                                (true, Ok(_)) => {
+                                    format!("已开启后台常驻并设为开机自启：{}", rec.name)
+                                }
+                                (true, Err(e)) => {
+                                    format!("已启动后台进程，但开机自启设置失败：{e}")
+                                }
+                                (false, Ok(_)) => format!("已停止后台并取消开机自启：{}", rec.name),
+                                (false, Err(e)) => format!("已停止后台，但取消自启失败：{e}"),
                             }
                         } else {
                             format!("操作失败：{}", run.stderr)
@@ -763,10 +773,19 @@ impl App {
                 )
             }
             Message::ScriptActionFinished { run, toast } => {
+                let refresh_tasks = matches!(run.action.as_str(), "start_daemon" | "stop_daemon");
                 self.show_toast(toast, !run.ok);
                 self.busy_script_id = None;
                 let refresh_drawer = self.reload_drawer_content_task();
-                Task::batch([self.reload_core_task(), refresh_drawer])
+                if refresh_tasks {
+                    Task::batch([
+                        self.reload_core_task(),
+                        self.reload_tasks_task(true),
+                        refresh_drawer,
+                    ])
+                } else {
+                    Task::batch([self.reload_core_task(), refresh_drawer])
+                }
             }
             Message::ToggleScheduledTask {
                 task_name,

@@ -640,7 +640,7 @@ fn settings(app: &App, p: Palette) -> Element<'_, Message> {
     );
 
     column![
-        section(p, "通用", general),
+        section(p, "WinScript 软件自身", general),
         section(p, "脚本目录", scripts_dir(app, p)),
         section(p, "关于", about),
     ]

@@ -15,13 +15,13 @@ pub fn view(app: &App, p: Palette) -> Element<'_, Message> {
 
     let groups = column![
         column![
-            heading(p, "管理"),
+            heading(p, "脚本管理"),
             nav(Page::Scripts, IconName::Terminal, Some(total_scripts)),
             nav(Page::Logs, IconName::FileText, None),
         ]
         .spacing(3),
         column![
-            heading(p, "系统"),
+            heading(p, "系统查看"),
             nav(Page::AllTasks, IconName::Calendar, None),
             nav(Page::Startup, IconName::Power, None),
         ]
