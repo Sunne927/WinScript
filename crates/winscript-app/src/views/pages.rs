@@ -5,18 +5,16 @@ use crate::theme::{
     self, magpie_switch, mono_font, status_pill, ui_font_medium, ui_font_semibold, AppThemeMode,
     Palette,
 };
-use iced::widget::{
-    button, column, container, pick_list, row, scrollable, space, text, text_input,
-};
+use iced::widget::{button, column, container, pick_list, row, scrollable, text, text_input};
 use iced::{Center, Element, Fill};
 use winscript_core::{EnrichedScript, RunRecord, ScheduledTaskItem, StatusTone};
 
 pub fn view<'a>(app: &'a App, p: Palette) -> Element<'a, Message> {
     let query = app.search_query.trim().to_lowercase();
     let subtitle = match app.page {
-        Page::Daemons => "后台守护作为独立 Windows 进程运行，关闭 WinScript 管理端不会停止它们。",
+        Page::Daemons => "这里管理挂载到系统后台的脚本（独立进程 / 计划任务），开关只控制脚本本身；是否将 WinScript 软件挂托盘由左下角「软件托盘驻留」控制。",
         Page::Scheduled => "由 Windows 任务计划程序托管执行，管理端关闭后依然按计划触发。",
-        Page::Manual => "按需点击运行的一次性工具脚本，平时零后台内存占用。",
+        Page::Manual => "平时零后台占用的工具脚本；任意外部脚本文件也可通过右侧「开机挂载」开关设为登录自动运行。",
         Page::Logs => "最近通过 WinScript 触发的脚本执行记录。",
         Page::AllTasks => "通过 Windows 原生 COM (ITaskService) 枚举本机非 Microsoft 计划任务。",
         Page::Startup => "通过 Win32 注册表 API (RegOpenKeyExW) 与启动文件夹直读，零外部脚本开销。",
@@ -33,10 +31,19 @@ pub fn view<'a>(app: &'a App, p: Palette) -> Element<'a, Message> {
 
     let body = match app.page {
         Page::Daemons => column![
-            scripts(app, p, "daemon", &query),
+            section(
+                p,
+                "常驻后台脚本（独立进程）",
+                scripts(app, p, "daemon", &query)
+            ),
+            section(
+                p,
+                "定时 / 触发挂载（Windows 计划任务）",
+                scripts(app, p, "scheduled_task", &query)
+            ),
             section(p, "蓝文件夹监听配置", watcher_settings(app, p))
         ]
-        .spacing(24)
+        .spacing(22)
         .into(),
         Page::Scheduled => scripts(app, p, "scheduled_task", &query),
         Page::Manual => scripts(app, p, "manual", &query),
@@ -220,7 +227,11 @@ fn script_row<'a>(p: Palette, s: &'a EnrichedScript) -> Element<'a, Message> {
         };
         controls = controls
             .push(secondary(p, "立即运行", Message::RunScript(r.id.clone())))
-            .push(task_switch(p, name, path, enabled));
+            .push(labeled_switch(
+                p,
+                "后台挂载",
+                task_switch(p, name, path, enabled),
+            ));
     } else {
         if !r.description.trim().is_empty() {
             details = details.push(
@@ -230,20 +241,14 @@ fn script_row<'a>(p: Palette, s: &'a EnrichedScript) -> Element<'a, Message> {
             );
         }
         if r.kind == "daemon" {
-            let auto = s.autostart_enabled;
-            controls = if watcher {
-                controls.push(status_pill(
-                    p,
-                    if auto { "开机自启" } else { "自启已关" },
-                    StatusTone::Neutral,
-                ))
-            } else {
-                controls.push(autostart(p, s))
-            };
-            controls = controls.push(magpie_switch(
+            controls = controls.push(autostart(p, s)).push(labeled_switch(
                 p,
-                s.running,
-                Message::ToggleDaemon(r.id.clone(), !s.running),
+                "后台挂载",
+                magpie_switch(
+                    p,
+                    s.running,
+                    Message::ToggleDaemon(r.id.clone(), !s.running),
+                ),
             ));
         } else {
             let fallback = if r.builtin {
@@ -252,6 +257,17 @@ fn script_row<'a>(p: Palette, s: &'a EnrichedScript) -> Element<'a, Message> {
                 "未设置脚本路径"
             };
             details = details.push(path_line(p, or_label(&r.script_path, fallback)));
+            if !r.script_path.trim().is_empty() {
+                controls = controls.push(labeled_switch(
+                    p,
+                    "开机挂载",
+                    magpie_switch(
+                        p,
+                        s.autostart_enabled,
+                        Message::ToggleDaemonAutostart(r.id.clone(), !s.autostart_enabled),
+                    ),
+                ));
+            }
             controls = controls.push(
                 button(
                     row![
@@ -288,17 +304,31 @@ fn script_row<'a>(p: Palette, s: &'a EnrichedScript) -> Element<'a, Message> {
             theme::hairline(p),
             item(
                 row![
+                    text("补蓝工具：立即扫描全部监听目录，给缺失图标的文件夹补蓝")
+                        .size(12)
+                        .color(p.text_muted)
+                        .width(Fill),
                     secondary(p, "立即补蓝", Message::SweepBlueNow),
-                    space().width(Fill),
-                    autostart(p, s),
                 ]
                 .align_y(Center)
+                .spacing(12)
             )
         ]
         .into()
     } else {
         main.into()
     }
+}
+
+fn labeled_switch<'a>(
+    p: Palette,
+    label: &'static str,
+    switch: Element<'a, Message>,
+) -> Element<'a, Message> {
+    row![text(label).size(12).color(p.text_sec), switch]
+        .align_y(Center)
+        .spacing(8)
+        .into()
 }
 
 fn or_label<'a>(value: &'a str, fallback: &'a str) -> &'a str {
@@ -553,7 +583,11 @@ fn tasks<'a>(app: &'a App, p: Palette, query: &str) -> Element<'a, Message> {
                         task_name: t.task_name.clone(),
                         task_path: t.task_path.clone(),
                     }),
-                task_switch(p, &t.task_name, &t.task_path, t.state != "Disabled")
+                labeled_switch(
+                    p,
+                    "启用",
+                    task_switch(p, &t.task_name, &t.task_path, t.state != "Disabled"),
+                )
             ]
             .spacing(14)
             .align_y(Center),

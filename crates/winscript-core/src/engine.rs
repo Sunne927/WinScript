@@ -161,26 +161,48 @@ impl ScriptEngine {
                         status_tone: tone,
                     });
                 }
-                _ => out.push(EnrichedScript {
-                    record: s,
-                    file_exists,
-                    running: false,
-                    pid: None,
-                    memory_mb: None,
-                    autostart_enabled: false,
-                    task_info: None,
-                    last_run,
-                    status_label: if file_exists {
-                        "就绪".into()
+                _ => {
+                    let tn = if s.task_name.trim().is_empty() {
+                        format!("Daemon_{}", s.id)
                     } else {
-                        "文件缺失".into()
-                    },
-                    status_tone: if file_exists {
-                        StatusTone::Neutral
+                        s.task_name.clone()
+                    };
+                    let tp = if s.task_path.trim().is_empty() || s.task_path == "\\" {
+                        "\\MyAutomations\\".to_string()
                     } else {
-                        StatusTone::Error
-                    },
-                }),
+                        s.task_path.clone()
+                    };
+                    let key = format!("{tp}{tn}").to_lowercase();
+                    let task_info = task_map.get(&key).cloned();
+                    let autostart_enabled = task_info
+                        .as_ref()
+                        .map(|t| t.state != "Disabled")
+                        .unwrap_or(false);
+                    out.push(EnrichedScript {
+                        record: s,
+                        file_exists,
+                        running: false,
+                        pid: None,
+                        memory_mb: None,
+                        autostart_enabled,
+                        task_info,
+                        last_run,
+                        status_label: if !file_exists {
+                            "文件缺失".into()
+                        } else if autostart_enabled {
+                            "已挂自启".into()
+                        } else {
+                            "按需运行".into()
+                        },
+                        status_tone: if !file_exists {
+                            StatusTone::Error
+                        } else if autostart_enabled {
+                            StatusTone::Ok
+                        } else {
+                            StatusTone::Neutral
+                        },
+                    });
+                }
             }
         }
         out
@@ -372,7 +394,9 @@ impl ScriptEngine {
         } else {
             s.task_name.clone()
         };
-        let tp = if s.task_path.trim().is_empty() {
+        let tp = if s.task_path.trim().is_empty()
+            || (s.task_name.trim().is_empty() && s.task_path.trim() == "\\")
+        {
             "\\MyAutomations\\".to_string()
         } else {
             s.task_path.clone()

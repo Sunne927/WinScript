@@ -43,7 +43,35 @@ pub fn view(app: &App, p: Palette) -> Element<'_, Message> {
     ]
     .spacing(18);
 
+    let tray_on = app.settings.close_to_tray;
+    let tray_card = container(
+        column![
+            row![
+                text("软件托盘驻留")
+                    .font(theme::ui_font_medium())
+                    .size(13)
+                    .color(p.text)
+                    .width(Fill),
+                theme::magpie_switch(p, tray_on, Message::ToggleCloseToTray(!tray_on)),
+            ]
+            .align_y(Center)
+            .spacing(8),
+            text(if tray_on {
+                "关窗缩到托盘挂后台"
+            } else {
+                "关窗直接退出 · 不驻留"
+            })
+            .size(11)
+            .color(p.text_muted),
+        ]
+        .spacing(4),
+    )
+    .width(Fill)
+    .padding([10, 12])
+    .style(theme::card(p));
+
     let footer = column![
+        tray_card,
         theme::hairline(p),
         nav(Page::Settings, IconName::Settings, None),
         container(

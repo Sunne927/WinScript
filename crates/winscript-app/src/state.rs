@@ -27,7 +27,7 @@ pub enum Page {
 impl Page {
     pub fn breadcrumb(self) -> (&'static str, &'static str) {
         match self {
-            Page::Daemons => ("后台", "后台守护"),
+            Page::Daemons => ("后台", "后台挂载"),
             Page::Scheduled => ("后台", "定时任务"),
             Page::Manual => ("工具", "手动脚本"),
             Page::Logs => ("工具", "执行日志"),
